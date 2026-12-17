@@ -245,8 +245,8 @@ export const threadCanStartHandoff = (handoff: ThreadHandoff | null | undefined)
   handoff == null || handoff.state === "failed";
 
 /**
- * The machine a move starts on before the user picks: `preferred` while it can take the thread,
- * else the only one that can. Several with no preference leave the choice blank.
+ * Preselect an unambiguous destination on first open. Never substitute another host when
+ * a selected machine goes offline: moving a thread sends code and conversation history.
  */
 export const defaultHandoffTarget = <
   Option extends {
@@ -261,10 +261,8 @@ export const defaultHandoffTarget = <
   const movable = options.filter(
     (option) => option.reason === null || option.projectSelectionRequired,
   );
-  return (
-    movable.find((option) => option.environmentId === preferred) ??
-    (movable.length === 1 ? movable[0] : undefined)
-  );
+  if (preferred != null) return movable.find((option) => option.environmentId === preferred);
+  return movable.length === 1 ? movable[0] : undefined;
 };
 
 /** The copy left behind takes no messages once the move is under way. */

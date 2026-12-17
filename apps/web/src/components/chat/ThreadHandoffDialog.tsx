@@ -62,12 +62,13 @@ function ThreadHandoffDialog({
   const [picked, setPicked] = useState<EnvironmentId | null>(null);
   const options = targets.data?.options ?? [];
   const chosen = defaultHandoffTarget(options, picked);
+  const checking = targets.isPending || !targets.isSuccess;
   const needsProject = chosen?.projectSelectionRequired === true;
   const project = useHandoffProject(
     threadRef,
     chosen?.environmentId,
     needsProject,
-    false,
+    checking,
     chosen?.projectChoices,
   );
 
@@ -152,7 +153,9 @@ function ThreadHandoffDialog({
                   <Radio
                     className="mt-0.5"
                     value={option.environmentId}
-                    disabled={option.reason !== null && !option.projectSelectionRequired}
+                    disabled={
+                      checking || (option.reason !== null && !option.projectSelectionRequired)
+                    }
                   />
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="flex min-w-0 items-center gap-1.5 font-medium">
@@ -173,8 +176,26 @@ function ThreadHandoffDialog({
             </RadioGroup>
           )}
           {project.picker}
+          {targets.data !== null && targets.error !== null ? (
+            <p role="alert" className="text-destructive text-sm">
+              {targets.error}
+            </p>
+          ) : null}
         </DialogPanel>
         <DialogFooter>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="sm:mr-auto"
+            disabled={targets.isPending}
+            onClick={() => {
+              if (chosen) setPicked(chosen.environmentId);
+              targets.refresh();
+            }}
+          >
+            {targets.isPending ? <Spinner size="sm" /> : null}
+            {gt`Refresh`}
+          </Button>
           <Button variant="outline" size="sm" onClick={onClose}>
             <T>Cancel</T>
           </Button>
@@ -185,7 +206,9 @@ function ThreadHandoffDialog({
               else move(project.projectId);
             }}
             disabled={
-              chosen === undefined || (needsProject && !project.projectId && !project.clone)
+              checking ||
+              chosen === undefined ||
+              (needsProject && !project.projectId && !project.clone)
             }
           >
             {project.clone

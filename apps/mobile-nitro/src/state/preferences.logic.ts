@@ -346,7 +346,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   threadSwipes: DEFAULT_THREAD_SWIPES,
   threadRowLayout: {},
   threadRowLayoutSetAt: "",
-  connectionTracesEnabled: true,
+  connectionTracesEnabled: false,
   threadListWorkingShelfExpanded: false,
   threadListCollapsedProjectFolders: [],
   threadListToggledGroups: [],
@@ -535,10 +535,8 @@ export function decodePreferences(raw: string | undefined): Preferences {
       record.threadRowLayoutSetAt,
       DEFAULT_PREFERENCES.threadRowLayoutSetAt,
     ),
-    connectionTracesEnabled: boolOr(
-      record.connectionTracesEnabled,
-      DEFAULT_PREFERENCES.connectionTracesEnabled,
-    ),
+    // Ignore legacy opt-ins when loading settings from upstream.
+    connectionTracesEnabled: false,
     threadListWorkingShelfExpanded: boolOr(
       record.threadListWorkingShelfExpanded,
       DEFAULT_PREFERENCES.threadListWorkingShelfExpanded,

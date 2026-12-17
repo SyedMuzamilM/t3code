@@ -1,4 +1,5 @@
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { handoffRequestTarget } from "@t3tools/client-runtime/handoff-request";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -7,10 +8,12 @@ import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
-import { Platform, Pressable, ScrollView, View } from "react-native";
+import { Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "../../components/ui/Button";
+import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
+import { SettingsSection } from "../settings/components/SettingsSection";
 import { useHandoffProject } from "./useHandoffProject";
 import { AppBar } from "../../components/ui/AppBar";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -28,8 +31,7 @@ const TITLE = msg("Continue on another machine");
 type HandoffTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 
 /**
- * The linked machines a thread can move to. Picking one starts the move and closes the sheet;
- * the thread's own notice shows how it goes.
+ * Picking a linked machine is separate from confirming the transfer.
  */
 export function ThreadHandoffSheet({ route }: StaticScreenProps<HandoffTarget>) {
   const { environmentId, threadId } = route.params;
@@ -68,13 +70,14 @@ export function ThreadHandoffSheet({ route }: StaticScreenProps<HandoffTarget>) 
   };
 
   const options = targets.data?.options ?? [];
-  const chosen = options.find((option) => option.environmentId === picked);
+  const chosen = handoffRequestTarget(options, picked);
+  const busy = starting !== null || outboxWaiting || targets.isPending || !targets.isSuccess;
   const needsProject = chosen?.projectSelectionRequired === true;
   const project = useHandoffProject(
     { environmentId, threadId },
-    picked,
+    chosen?.environmentId,
     needsProject,
-    starting !== null || outboxWaiting,
+    busy,
     chosen?.projectChoices,
   );
   const content = (
@@ -104,47 +107,55 @@ export function ThreadHandoffSheet({ route }: StaticScreenProps<HandoffTarget>) 
           <T>This machine has no linked machines. Link one in Settings on desktop or web.</T>
         </Text>
       ) : (
-        options.map((option) => {
-          const disabled =
-            (option.reason !== null && !option.projectSelectionRequired) ||
-            starting !== null ||
-            outboxWaiting;
-          return (
-            <Pressable
+        <SettingsSection title={gt`Machine`}>
+          {options.map((option, index) => (
+            <ListChoiceRow
               key={option.environmentId}
-              accessibilityRole="button"
-              accessibilityState={{ disabled, busy: starting === option.environmentId }}
-              disabled={disabled}
-              onPress={() => {
-                if (option.projectSelectionRequired) setPicked(option.environmentId);
-                else void choose(option.environmentId);
-              }}
-              className="border-b border-border py-3.5 active:opacity-70 disabled:opacity-50"
-            >
-              <Text className="text-base font-t3-bold text-foreground">
-                {starting === option.environmentId
+              label={
+                starting === option.environmentId
                   ? gt`Moving to ${{ machine: option.label }}…`
-                  : option.label}
-              </Text>
-              {option.reason === null ? null : (
-                <Text className="text-xs text-foreground-muted">{option.reason}</Text>
-              )}
-            </Pressable>
-          );
-        })
+                  : option.label
+              }
+              {...(option.reason === null ? {} : { description: option.reason })}
+              selected={chosen?.environmentId === option.environmentId}
+              separated={index > 0}
+              disabled={busy || (option.reason !== null && !option.projectSelectionRequired)}
+              onPress={() => {
+                setError(null);
+                setPicked(option.environmentId);
+              }}
+            />
+          ))}
+        </SettingsSection>
       )}
       {project.picker}
-      {needsProject && picked !== undefined && (project.clone || project.projectId) ? (
+      {chosen !== undefined && (!needsProject || project.clone || project.projectId) ? (
         <Button
           label={project.clone ? gt`Add project and move` : gt`Move`}
           tone="primary"
-          disabled={starting !== null || outboxWaiting}
+          disabled={busy}
           onPress={() => {
             if (project.clone) project.clone();
-            else void choose(picked, project.projectId);
+            else void choose(chosen.environmentId, project.projectId);
           }}
         />
       ) : null}
+      {targets.data !== null && targets.error !== null ? (
+        <Text accessibilityRole="alert" className="pt-3 text-sm text-danger-foreground">
+          {targets.error}
+        </Text>
+      ) : null}
+      <Button
+        label={gt`Refresh`}
+        tone="text"
+        size="compact"
+        disabled={starting !== null || targets.isPending}
+        loading={targets.isPending}
+        onPress={() => {
+          setError(null);
+          targets.refresh();
+        }}
+      />
       {error === null ? null : (
         <Text accessibilityRole="alert" className="pt-3 text-sm text-danger-foreground">
           {error}

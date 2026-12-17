@@ -2,7 +2,32 @@
 
 Drive T3 Code from your phone, browser (`app.t3.codes`), or another desktop app while your agents run on a host computer or server. The host must stay awake and running while you work.
 
-## T3 Connect (recommended)
+## Continue from another device or a cloud machine
+
+- **Change devices, keep the same host.** Pair the other device with the running host, then open the same thread. The host keeps doing the work. Switching to your phone does not move a running agent off your laptop.
+- **Turn off your laptop.** First set up a persistent host you control, such as a cloud VM, with [this fork running](#run-this-fork-on-your-own-host) and [a signed-in agent](./install.md#providers). Connect to that host from your client and start a thread there, or [move an idle thread](#continue-a-thread-on-another-machine) to it over a link. Confirm the thread opens there before turning off the laptop. A move transfers conversation and Git changes, not a running process.
+
+### Run this fork on your own host
+
+Use the same reviewed fork revision on the source and destination. The stock installer, managed SSH bootstrap, service installer and automatic updates can fetch upstream software. Upstream builds and hosted clients have their own telemetry settings; using this fork on one machine does not change those settings elsewhere.
+
+From the fork checkout on your host, use the Node version pinned in [package.json](../../package.json) and [Vite+](../operations/00_development.md#first-checkout):
+
+```sh
+vp i --frozen-lockfile
+vp run --filter @t3tools/web build
+node apps/server/src/bin.ts serve --host 127.0.0.1 --port 3773 --base-dir "$HOME/.t3-custom"
+```
+
+This runs in the foreground, separate from any existing T3 home. Keep it running under your own account. Use a private HTTPS route you control to reach this loopback service from your other devices and from the source machine. Do not expose the port publicly. To pair a client or [link the machines](#link-another-environment), generate a fresh code for each connection in a second terminal on that host:
+
+```sh
+node apps/server/src/bin.ts pair --base-dir "$HOME/.t3-custom"
+```
+
+Use the private host address, not a loopback address from another device. Keep the code private. Select the minimum link permissions needed to move a thread; read-only links cannot receive moves. When you no longer need access, revoke it under **Settings → Sharing & access**.
+
+## T3 Connect (optional)
 
 T3 Connect links your host to your other devices without router port-forwarding.
 
@@ -109,6 +134,8 @@ Open a delegated task or thread link on a linked machine to follow it live (read
 ### Continue a thread on another machine
 
 A thread can move to a linked machine with its conversation and its code: commits you have not pushed, uncommitted edits and new files. Choose **Continue on another machine** from the thread's menu or the command palette (the thread's long-press menu on mobile), then pick the machine. The thread has to be idle.
+
+If a machine just came back online, choose **Refresh** to check the destinations again. Refreshing or selecting a machine does not send the conversation or code. Check the destination and project, then confirm the move. If the selected machine is unavailable, pick another one or wait for it to come back.
 
 You can also tell the agent to move it, for example "I need to wrap up, move this to my VPS". The agent can only ask: a card in the thread lets you pick the machine and confirm, or decline. Once you accept, the agent finishes its reply, then the thread moves and picks up where it said it would. Sending a message before then cancels the move.
 

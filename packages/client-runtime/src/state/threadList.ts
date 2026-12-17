@@ -454,14 +454,15 @@ export function searchThreadList<
     searchOptions?.titleLimit === undefined
       ? rankedTitles
       : rankedTitles.slice(0, searchOptions.titleLimit);
+  // Until message hits arrive, there is no need to index every thread again on each keystroke.
+  if (contentMatchKeys.size === 0) return { titleMatches, contentMatches: [] };
   const listed = new Set(titleMatches);
   // In the order the server ranked their messages, as the palette lists them.
-  const threadByKey = new Map(
-    threads.map((thread) => [
-      threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
-      thread,
-    ]),
-  );
+  const threadByKey = new Map<string, T>();
+  for (const thread of threads) {
+    const key = threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id });
+    if (contentMatchKeys.has(key)) threadByKey.set(key, thread);
+  }
   const contentMatches = [...contentMatchKeys].flatMap((key) => {
     const thread = threadByKey.get(key);
     return thread && !listed.has(thread) ? [thread] : [];

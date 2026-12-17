@@ -59,6 +59,8 @@ const make = Effect.gen(function* () {
     signal,
     url,
   }: OtlpEndpointCheckInput) {
+    // A legacy client can still invoke this RPC even without an export settings panel.
+    if (config.otelEnvironment.disabled) return { _tag: "Rejected", status: 403 } as const;
     const { url: runningUrl, export: signalExport } = running[signal];
     const saved =
       runningUrl !== undefined && url === runningUrl

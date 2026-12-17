@@ -324,10 +324,20 @@ it("marks untouched automated threads and settled/pinned flags in subjects", () 
     settledOverride: "settled" as const,
     pinnedAt: "2026-10-02T00:00:00.000Z",
   };
-  const subject = makeThreadOpenLedger().subject(base, "App", "Laptop");
+  const ledger = makeThreadOpenLedger();
+  const subject = ledger.subject(base, "App", "Laptop");
   expect(subject.untouchedAutomated).toBe(true);
   expect(subject.settled).toBe(true);
   expect(subject.pinned).toBe(true);
+
+  // Only a visit to this exact thread makes it touched and invalidates its prepared fields.
+  const now = Date.parse("2026-10-03T00:00:00.000Z");
+  ledger.claim(envB, base.id, now);
+  expect(ledger.subject(base, "App", "Laptop")).toBe(subject);
+  ledger.claim(envA, base.id, now);
+  const opened = ledger.subject(base, "App", "Laptop");
+  expect(opened.untouchedAutomated).toBeUndefined();
+  expect(opened.opens?.openedAt).toBe(now);
 
   // An empty brand-new thread or a human-authored thread is not marked untouched automated.
   expect(
