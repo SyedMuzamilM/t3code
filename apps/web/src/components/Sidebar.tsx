@@ -267,6 +267,7 @@ import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrom
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
+import { SidebarAttentionMenu } from "./sidebar/SidebarAttentionMenu";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
 import {
@@ -3727,6 +3728,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
+            {!isSearchingThreads ? (
+              <SidebarAttentionMenu
+                shelves={[pinnedThreads, activeThreads, workingThreads]}
+                connectedEnvironmentIds={connectedEnvironmentIds}
+                projectDisplayNameByKey={projectDisplayNameByKey}
+                environmentLabelById={environmentLabelById}
+                routeRowThreadKey={routeRowThreadKey}
+                onSelect={navigateToThread}
+              />
+            ) : null}
           </SidebarGroup>
         }
       >

@@ -23,7 +23,21 @@ import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import type { LinkedThreadView } from "../linkedThread.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { v2MessageRow, v2Projection, v2ThreadId } from "./orchestrationV2TestFixtures.ts";
-import { createPeerLinkEnvironmentAtoms, linkThroughRoutes } from "./peerLinks.ts";
+import {
+  createPeerLinkEnvironmentAtoms,
+  defaultHandoffTarget,
+  linkThroughRoutes,
+} from "./peerLinks.ts";
+
+it("does not redirect a thread to the remaining machine after the selected host goes offline", () => {
+  const vps = { environmentId: EnvironmentId.make("vps"), reason: null };
+  const other = { environmentId: EnvironmentId.make("other"), reason: null };
+  const offline = { ...vps, reason: "Offline" };
+  expect(defaultHandoffTarget([other, offline], null)).toBe(other);
+  expect(defaultHandoffTarget([other, vps], vps.environmentId)).toBe(vps);
+  expect(defaultHandoffTarget([other, offline], vps.environmentId)).toBeUndefined();
+  expect(defaultHandoffTarget([other], vps.environmentId)).toBeUndefined();
+});
 
 // regression: #40544 earlier messages vanished when a linked thread's view opened again
 it.effect(

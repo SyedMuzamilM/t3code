@@ -57,7 +57,6 @@ export function makeThreadOpenLedger(): ThreadOpenLedger {
   const sentOpens = new Map<string, number>();
   // When this client last opened each thread, sent or not.
   const localOpens = new Map<string, number>();
-  let localOpensVersion = 0;
   let lastOpenedKey: string | null = null;
   // A keystroke ranks the same shells again, so a subject is built once per shell.
   const subjects = new WeakMap<
@@ -65,7 +64,8 @@ export function makeThreadOpenLedger(): ThreadOpenLedger {
     {
       readonly projectTitle: string | null | undefined;
       readonly environmentLabel: string | null | undefined;
-      readonly opensVersion: number;
+      readonly key: string;
+      readonly localOpenedAt: number;
       readonly subject: ThreadSearchSubject;
     }
   >();
@@ -74,7 +74,6 @@ export function makeThreadOpenLedger(): ThreadOpenLedger {
       const key = `${environmentId}:${threadId}`;
       if (now > (localOpens.get(key) ?? Number.NEGATIVE_INFINITY)) {
         localOpens.set(key, now);
-        localOpensVersion += 1;
       }
       if (
         key === lastOpenedKey &&
@@ -91,11 +90,14 @@ export function makeThreadOpenLedger(): ThreadOpenLedger {
     },
     subject: (thread, projectTitle, environmentLabel) => {
       const cached = subjects.get(thread);
+      // Opening one thread should not invalidate every other thread's prepared search fields.
+      const key = cached?.key ?? `${thread.environmentId}:${thread.id}`;
+      const localOpenedAt = localOpens.get(key) ?? 0;
       if (
         cached !== undefined &&
         cached.projectTitle === projectTitle &&
         cached.environmentLabel === environmentLabel &&
-        cached.opensVersion === localOpensVersion
+        cached.localOpenedAt === localOpenedAt
       ) {
         return cached.subject;
       }
@@ -103,12 +105,13 @@ export function makeThreadOpenLedger(): ThreadOpenLedger {
         thread,
         projectTitle,
         environmentLabel,
-        localOpens.get(`${thread.environmentId}:${thread.id}`) ?? 0,
+        localOpenedAt,
       );
       subjects.set(thread, {
         projectTitle,
         environmentLabel,
-        opensVersion: localOpensVersion,
+        key,
+        localOpenedAt,
         subject,
       });
       return subject;

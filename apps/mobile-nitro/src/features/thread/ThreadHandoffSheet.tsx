@@ -1,5 +1,6 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { handoffRequestTarget } from "@t3tools/client-runtime/handoff-request";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
@@ -30,7 +31,7 @@ import { useHandoffProject } from "./useHandoffProject.tsx";
 
 /**
  * apps/mobile's ThreadHandoffSheet: lists the linked machines a thread can move to.
- * Picking one starts the move and closes the sheet; the thread's own notice shows progress.
+ * Picking a machine is separate from confirming the transfer.
  */
 export function ThreadHandoffSheet() {
   const theme = useTheme();
@@ -39,9 +40,9 @@ export function ThreadHandoffSheet() {
   const focused = useIsFocused();
   const params = useRoute().params as DetailRoutes["ThreadHandoff"];
   const { environmentId, threadId } = params;
-  const targets = useAtomValue(
-    threadHandoffEnvironment.options({ environmentId, input: { threadId } }),
-  );
+  const targetsAtom = threadHandoffEnvironment.options({ environmentId, input: { threadId } });
+  const targets = useAtomValue(targetsAtom);
+  const refresh = useAtomRefresh(targetsAtom);
   const targetsData = AsyncResult.getOrElse(targets, () => null);
   const targetsError =
     targets._tag === "Failure"
@@ -83,13 +84,14 @@ export function ThreadHandoffSheet() {
   };
 
   const options = targetsData?.options ?? [];
-  const chosen = options.find((option) => option.environmentId === picked);
+  const chosen = handoffRequestTarget(options, picked);
+  const busy = starting !== null || outboxWaiting || targets.waiting || targets._tag !== "Success";
   const needsProject = chosen?.projectSelectionRequired === true;
   const project = useHandoffProject(
     { environmentId, threadId },
-    picked,
+    chosen?.environmentId,
     needsProject,
-    starting !== null || outboxWaiting,
+    busy,
     chosen?.projectChoices,
   );
 
@@ -124,18 +126,15 @@ export function ThreadHandoffSheet() {
       ) : (
         <GroupedSection>
           {options.map((option) => {
-            const disabled =
-              (option.reason !== null && !option.projectSelectionRequired) ||
-              starting !== null ||
-              outboxWaiting;
-            const selected = picked === option.environmentId;
+            const disabled = (option.reason !== null && !option.projectSelectionRequired) || busy;
+            const selected = chosen?.environmentId === option.environmentId;
             return (
               <Pressable
                 key={option.environmentId}
+                disabled={disabled}
                 onPress={() => {
-                  if (disabled) return;
-                  if (option.projectSelectionRequired) setPicked(option.environmentId);
-                  else void choose(option.environmentId);
+                  setError(null);
+                  setPicked(option.environmentId);
                 }}
                 layout={{
                   flexDirection: "row",
@@ -168,18 +167,33 @@ export function ThreadHandoffSheet() {
         </GroupedSection>
       )}
       {project.picker}
-      {needsProject && picked !== undefined && (project.clone || project.projectId) ? (
+      {chosen !== undefined && (!needsProject || project.clone || project.projectId) ? (
         <Button
           label={project.clone ? m(msg("Add project and move")) : m(msg("Move"))}
           tone="primary"
           fullWidth
-          disabled={starting !== null || outboxWaiting}
+          disabled={busy}
           onPress={() => {
             if (project.clone) project.clone();
-            else void choose(picked, project.projectId);
+            else void choose(chosen.environmentId, project.projectId);
           }}
         />
       ) : null}
+      {targetsData !== null && targetsError !== null ? (
+        <Text fontSize={14} color={theme.danger}>
+          {targetsError}
+        </Text>
+      ) : null}
+      <Button
+        label={targets.waiting ? m(msg("Asking linked machines…")) : m(msg("Refresh"))}
+        tone="text"
+        compact
+        disabled={starting !== null || targets.waiting}
+        onPress={() => {
+          setError(null);
+          refresh();
+        }}
+      />
       {error === null ? null : (
         <Text fontSize={14} color={theme.danger}>
           {error}

@@ -75,6 +75,17 @@ const check = (input: Parameters<OtlpEndpointCheck.OtlpEndpointCheck["Service"][
   });
 
 describe("OtlpEndpointCheck", () => {
+  it.effect("refuses legacy endpoint tests without a network request in local-only mode", () => {
+    const { requests, layer } = checkWith(200, { otelEnvironment: OtelEnvironment.localOnly });
+    return Effect.gen(function* () {
+      for (const signal of ["traces", "metrics", "logs"] as const) {
+        const result = yield* check({ signal, url: "https://collector.example.test/" });
+        assert.deepStrictEqual(result, { _tag: "Rejected", status: 403 });
+      }
+      assert.lengthOf(requests, 0);
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("keeps T3 credentials paired with each running signal endpoint", () => {
     const signalExport = { ...DEFAULT_SIGNAL_EXPORT, headers: { "x-api-key": "secret" } };
     const { requests, layer } = checkWith(200, {
