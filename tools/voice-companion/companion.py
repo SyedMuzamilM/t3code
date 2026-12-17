@@ -4,6 +4,7 @@ import argparse
 from contextlib import closing
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -34,22 +35,53 @@ def read_input(value, limit, name):
     return text
 
 
-def listen():
+def speech_helper():
     if sys.platform != "darwin":
-        raise VoiceError("Microphone input requires macOS. Try --text or --stdin.")
+        raise VoiceError("On-device speech uses the macOS Speech framework. Try --text or --stdin.")
+    # Never call the old helper: it ignored arguments and would record in diagnostic mode.
+    helper = ROOT / "build" / "voice-listen-v2"
+    if not helper.is_file():
+        raise VoiceError("Build the updated speech helper with make in this directory.")
+    return helper
+
+
+def speech_command(helper, locale, check=False):
+    command = [str(helper)]
+    if check:
+        command.append("--speech-check")
+    if locale is not None:
+        command.extend(("--locale", locale))
+    return command
+
+
+def run_speech_helper(command, *, capture, timeout):
+    # The helper's precise errors, permission prompts and recording notices stay visible.
+    result = subprocess.run(
+        command, stdout=subprocess.PIPE if capture else None,
+        text=True, timeout=timeout, check=False,
+    )
+    if result.returncode == 70:
+        raise VoiceError("See the speech detail above. Try --speech-check or use --text.")
+    if result.returncode:
+        raise VoiceError(
+            f"The speech helper exited with status {result.returncode}. "
+            "Try make and --speech-check, or use --text."
+        )
+    return result.stdout
+
+
+def speech_check(locale):
+    run_speech_helper(speech_command(speech_helper(), locale, check=True), capture=False, timeout=15)
+
+
+def listen(locale=None):
+    helper = speech_helper()
     if not sys.stdin.isatty():
         raise VoiceError("Microphone input requires an interactive terminal.")
-    helper = ROOT / "build" / "voice-listen"
-    if not helper.is_file():
-        raise VoiceError("Build the on-device helper first with make in this directory.")
     input("Press Enter to start a voice turn, or Ctrl+C to cancel. ")
-    # Let the helper show permission and recording state on stderr.
-    result = subprocess.run(
-        [str(helper)], stdout=subprocess.PIPE, text=True, timeout=120, check=False
-    )
-    if result.returncode:
-        raise VoiceError("On-device speech was unavailable. No audio was forwarded.")
-    return result.stdout.strip()
+    return run_speech_helper(
+        speech_command(helper, locale), capture=True, timeout=120
+    ).strip()
 
 
 def run_audio(action, **kwargs):
@@ -122,6 +154,11 @@ def parse(argv):
     source.add_argument("--text", metavar="QUESTION")
     source.add_argument("--stdin", action="store_true", help="Read question from standard input")
     source.add_argument("--mic", action="store_true", help="Push-to-talk on macOS; reads reply aloud")
+    source.add_argument(
+        "--speech-check", "--diagnose-mic", action="store_true",
+        help="Show macOS speech readiness without recording or asking for permissions",
+    )
+    parser.add_argument("--locale", metavar="LANGUAGE-TAG", help="Speech locale override, e.g. en-US")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--context", help="Optional explicitly pasted text")
     selection.add_argument("--context-stdin", action="store_true", help="Read pasted text on stdin")
@@ -136,6 +173,18 @@ def parse(argv):
     parser.add_argument("--speech-file", type=Path, metavar="NEW.wav", help="Save spoken reply")
     parser.add_argument("--preview", action="store_true", help="Review the request without calling a provider")
     args = parser.parse_args(argv)
+    if args.locale is not None:
+        if not (args.mic or args.speech_check):
+            parser.error("--locale needs --mic or --speech-check")
+        if len(args.locale) > 48 or not re.fullmatch(
+            r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*", args.locale
+        ):
+            parser.error("Use a language tag such as en-US or hi-IN for --locale")
+    if args.speech_check and (
+        args.context is not None or args.context_stdin or args.skill or args.preview or args.speak
+        or args.mute or args.speech_file or args.provider != "demo" or args.model or args.port is not None
+    ):
+        parser.error("--speech-check accepts only an optional --locale")
     if args.context_stdin and args.text is None:
         parser.error("--context-stdin needs --text; the question and context cannot share stdin")
     if args.provider == "local" and not args.model.strip():
@@ -154,6 +203,9 @@ def parse(argv):
 def main(argv=None):
     args = parse(argv)
     try:
+        if args.speech_check:
+            speech_check(args.locale)
+            return 0
         port = args.port if args.port is not None else 8080
         if args.provider == "local":
             validate_local(args.model, port)
@@ -164,7 +216,7 @@ def main(argv=None):
                 sys.stdin.read(MAX_CONTEXT + 1) if args.context_stdin else args.context, MAX_CONTEXT, "Context"
             )
         if args.mic:
-            raw = listen()
+            raw = listen(args.locale)
         elif args.stdin:
             raw = sys.stdin.read(MAX_PROMPT + 1)
         else:

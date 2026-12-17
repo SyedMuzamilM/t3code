@@ -20,10 +20,15 @@ Install Apple Command Line Tools and use an interactive terminal. Build only the
 
 ```sh
 make
+python3 companion.py --speech-check
 python3 companion.py --mic
 ```
 
 Press Enter to begin, grant Microphone and Speech Recognition permissions if prompted, wait for **Listening**, say “status”, and press Enter to finish. The helper stops capture after 15 seconds even without a second press. It asks Apple Speech to [require on-device recognition](https://developer.apple.com/documentation/speech/sfspeechrecognitionrequest/requiresondevicerecognition) and rejects unsupported locales or devices. If access is denied or local recognition is unavailable, use `--text` or `--stdin`; there is no fallback to uploading your audio.
+
+If voice input fails, run `python3 companion.py --speech-check` again in **the same terminal app**. The check reports the current and requested locale, Apple Speech availability and on-device support, and both permission statuses. It does not record, transcribe, ask for permission, change settings, or call a model. “Not requested” means the check cannot tell whether a later permission request will be granted. The terminal app hosting the command matters; checks in a different app may report different permissions.
+
+If the current locale is unsupported, check a language you speak, for example `python3 companion.py --speech-check --locale en-US`. If your check reports both on-device support and service availability, try `python3 companion.py --mic --locale en-US`. This changes only the recognizer used by that invocation, not your Mac settings. If permission is denied, check **System Settings → Privacy & Security → Speech Recognition / Microphone** for that terminal. If offline speech still isn't ready, use `python3 companion.py --text status --speak` to try the spoken reply with typed input.
 
 The terminal shows the transcript. With a local model, microphone turns wait for an explicit **y** before sending text. Replies stream to the terminal; audio starts after the full reply. Press **Ctrl+C** to stop. Use `--mute` for text responses, `--speak` to read typed replies aloud. One invocation is one turn. No background listener.
 

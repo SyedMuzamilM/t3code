@@ -7,6 +7,7 @@ import plistlib
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import wave
@@ -15,9 +16,13 @@ import companion
 
 
 class CompanionTests(unittest.TestCase):
-    def invoke(self, args, stdin=""):
+    def invoke(self, args, stdin="", *, tty=False):
+        class Input(io.StringIO):
+            def isatty(self):
+                return tty
+
         out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err), patch("sys.stdin", io.StringIO(stdin)):
+        with redirect_stdout(out), redirect_stderr(err), patch("sys.stdin", Input(stdin)):
             code = companion.main(args)
         return code, out.getvalue(), err.getvalue()
 
@@ -73,6 +78,51 @@ class CompanionTests(unittest.TestCase):
             code, _, err = self.invoke(["--mic", "--model", "model", "--provider", "local"])
             self.assertEqual(code, 1)
             self.assertIn("macOS", err)
+            agent.assert_not_called()
+
+    def test_speech_check_never_starts_a_turn(self):
+        helper = Path("/synthetic/voice-listen-v2")
+        with patch("companion.speech_helper", return_value=helper), \
+             patch("companion.subprocess.run", return_value=SimpleNamespace(returncode=0, stdout=None)) as runner, \
+             patch("companion.listen") as mic, patch("companion.stream_reply") as agent:
+            self.assertEqual(self.invoke(["--diagnose-mic", "--locale", "en-US"])[0], 0)
+            runner.assert_called_once_with(
+                [str(helper), "--speech-check", "--locale", "en-US"],
+                stdout=None, text=True, timeout=15, check=False,
+            )
+            mic.assert_not_called()
+            agent.assert_not_called()
+
+    def test_check_cannot_run_stale_helper(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "build").mkdir()
+            (root / "build" / "voice-listen").touch()  # An old build cannot be used for diagnostics.
+            with patch("sys.platform", "darwin"), patch("companion.ROOT", root), \
+                 patch("companion.subprocess.run") as runner:
+                code, _, err = self.invoke(["--speech-check"])
+                self.assertEqual(code, 1)
+                self.assertIn("updated speech helper", err)
+                runner.assert_not_called()
+
+    def test_locale_forwarded_on_explicit_voice_turn(self):
+        with patch("companion.listen", return_value="status") as mic, patch("companion.speech"):
+            self.assertEqual(self.invoke(["--mic", "--locale", "en-US"])[0], 0)
+            mic.assert_called_once_with("en-US")
+
+    def test_helper_error_keeps_native_detail(self):
+        def native_error(*_, **kwargs):
+            self.assertNotIn("stderr", kwargs)
+            print("Speech Recognition permission is denied for this terminal.", file=sys.stderr)
+            return SimpleNamespace(returncode=70, stdout="")
+        with patch("companion.speech_helper", return_value=Path("/synthetic/voice-listen-v2")), \
+             patch("companion.subprocess.run", side_effect=native_error), \
+             patch("companion.stream_reply") as agent:
+            code, _, err = self.invoke(["--mic"], "\n", tty=True)
+            self.assertEqual(code, 1)
+            self.assertIn("permission is denied", err)
+            self.assertIn("--speech-check", err)
+            self.assertNotIn("No audio was forwarded", err)
             agent.assert_not_called()
 
     def test_stop_cannot_speak_partial_reply(self):

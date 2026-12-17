@@ -7,7 +7,7 @@
     <key>CFBundleName</key>
     <string>Local Voice Companion</string>
     <key>CFBundleExecutable</key>
-    <string>voice-listen</string>
+    <string>voice-listen-v2</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Capture one voice question only when you press Enter, for up to 15 seconds.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
