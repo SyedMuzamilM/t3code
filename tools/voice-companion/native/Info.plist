@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>org.voicecompanion.local.listen</string>
+    <key>CFBundleName</key>
+    <string>Local Voice Companion</string>
+    <key>CFBundleExecutable</key>
+    <string>voice-listen</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Capture one voice question only when you press Enter, for up to 15 seconds.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Transcribe one question on this Mac. Voice input stops if offline recognition is unavailable.</string>
+</dict>
+</plist>
